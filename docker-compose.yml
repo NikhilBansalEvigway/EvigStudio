@@ -1,0 +1,88 @@
+version: "3.9"
+
+services:
+  ollama:
+    image: ollama/ollama
+
+    environment:
+      - OLLAMA_HOST=0.0.0.0:11434
+    ports:
+      - "11434:11434"
+    volumes:
+      - "C:/Users/user/.ollama:/root/.ollama"
+    networks:
+      - openhands-net
+    restart: unless-stopped
+
+  openhands:
+    build:
+      context: ./
+      dockerfile: ./containers/app/Dockerfile
+    image: openhands:latest
+    container_name: openhands-app-${DATE:-}
+    environment:
+      - SANDBOX_RUNTIME_CONTAINER_IMAGE=${SANDBOX_RUNTIME_CONTAINER_IMAGE:-docker.openhands.dev/openhands/runtime:1.1-nikolaik}
+      - WORKSPACE_MOUNT_PATH=${WORKSPACE_BASE:-$PWD/workspace}
+
+      # 🔥 LLM CONFIG
+      - LLM_MODEL=ollama/gpt-oss:latest
+      - LLM_BASE_URL=http://ollama:11434
+      - LLM_API_KEY=dummy
+
+      # ⏱ HTTPX TIMEOUTS (prevents ReadTimeout during title generation)
+      - OH_HTTPX_TIMEOUT_CONNECT=1000
+      - OH_HTTPX_TIMEOUT_READ=12000
+      - OH_HTTPX_TIMEOUT_WRITE=3000
+      - OH_HTTPX_TIMEOUT_POOL=1000
+
+
+
+    ports:
+      - "3000:3000"
+
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ~/.openhands:/.openhands
+      - ${WORKSPACE_BASE:-$PWD/workspace}:/opt/workspace_base
+
+    depends_on:
+      - ollama
+
+    networks:
+      - openhands-net
+
+    pull_policy: build
+    stdin_open: true
+    tty: true
+
+volumes:
+  ollama-data:
+
+networks:
+  openhands-net:
+    driver: bridge
+
+
+
+# services:
+#   openhands:
+#     build:
+#       context: ./
+#       dockerfile: ./containers/app/Dockerfile
+#     image: openhands:latest
+#     container_name: openhands-app-${DATE:-}
+#     environment:
+#       - SANDBOX_RUNTIME_CONTAINER_IMAGE=${SANDBOX_RUNTIME_CONTAINER_IMAGE:-docker.openhands.dev/openhands/runtime:1.1-nikolaik}
+#       #- SANDBOX_USER_ID=${SANDBOX_USER_ID:-1234} # enable this only if you want a specific non-root sandbox user but you will have to manually adjust permissions of ~/.openhands for this user
+#       - WORKSPACE_MOUNT_PATH=${WORKSPACE_BASE:-$PWD/workspace}
+#     ports:
+#       - "3000:3000"
+#     extra_hosts:
+#       - "host.docker.internal:host-gateway"
+#     volumes:
+#       - /var/run/docker.sock:/var/run/docker.sock
+#       - ~/.openhands:/.openhands
+#       - ${WORKSPACE_BASE:-$PWD/workspace}:/opt/workspace_base
+#     pull_policy: build
+#     stdin_open: true
+#     tty: true
